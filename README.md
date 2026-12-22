@@ -63,7 +63,7 @@ dependencies and environment file.
    | `MONGODB_URL` | Yes | MongoDB connection string, including the database name. |
    | `JWT_SECRET` | Yes | At least 32 characters, or the server refuses to start. |
    | `EMAIL_HOST`, `EMAIL_USER`, `EMAIL_PASS` | In production | SMTP server and login. With `NODE_ENV=production` the server refuses to start without them. |
-   | `EMAIL_PORT` | No | Defaults to `587`. |
+   | `EMAIL_PORT` | No | Defaults to `587`. Render's free web services block ports 25, 465 and 587, so use a provider that offers another port, such as 2525. |
    | `EMAIL_SECURE` | No | Set to `true` for port 465. Defaults to `false`. |
    | `EMAIL_FROM` | No | Sender shown on emails. Defaults to `NoteSphere <no-reply@localhost>`, so set it when sending real email. |
    | `APP_NAME` | No | Name used in emails. Defaults to `NoteSphere`. |
