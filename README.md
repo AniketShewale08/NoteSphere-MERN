@@ -23,7 +23,7 @@ NoteSphere leverages dynamic storage mechanisms powered by MongoDB. No static da
 ## Requirements
 Below are the prerequisites for running NoteSphere:
 - **General Requirements**:
-  - Node.js (v12+)
+  - Node.js 20.19 or newer
   - npm or yarn
   - MongoDB (local or cloud-based instance)
 - **Key Libraries**:
@@ -32,15 +32,11 @@ Below are the prerequisites for running NoteSphere:
   - Context API
   - Other utilities like dotenv, cors, and bcrypt.
 
-### Additional Recommendations
-It is recommended to use the latest version of Node.js for better performance.
-
 ## Files Included
-- **src/**: Source code for the application.
-- **public/**: Contains static assets like the favicon and manifest file.
-- **README.md**: This documentation file.
-- **package.json**: Lists project dependencies.
-- **.env.sample**: Template for environment variable configuration.
+- **notesphere/**: React frontend (`src/` for code, `public/` for static assets).
+- **notesphere-backend/**: Express/MongoDB backend. Its tests are in `__tests__/`.
+- **.env.sample** (one in each app): Template for environment variable configuration.
+- **.github/workflows/ci.yml**: Runs the backend tests and the frontend build on every pull request.
 
 ## How to Run the Project
 This repository contains two separate apps: the React frontend in `notesphere/`
@@ -49,39 +45,73 @@ dependencies and environment file.
 
 1. Clone the Repository:
    ```bash
-   git clone https://github.com/AniketShewale08/NoteSphere.git
-   cd NoteSphere
+   git clone https://github.com/AniketShewale08/NoteSphere-MERN.git
+   cd NoteSphere-MERN
    ```
 
 2. Set up and start the backend:
    ```bash
    cd notesphere-backend
    npm install
-   cp .env   # then fill in the values (see below)
+   cp .env.sample .env   # then fill in the values (see below)
    npm run dev           # starts on http://localhost:5000
    ```
    Backend environment variables (`notesphere-backend/.env`):
-   ```env
-   PORT=5000
-   MONGODB_URL=your_mongodb_connection_string
-   JWT_SECRET=your_jwt_secret_key
-   CLIENT_URL=http://localhost:3000
+
+   | Variable | Required | Notes |
+   | --- | --- | --- |
+   | `MONGODB_URL` | Yes | MongoDB connection string, including the database name. |
+   | `JWT_SECRET` | Yes | At least 32 characters, or the server refuses to start. |
+   | `EMAIL_HOST`, `EMAIL_USER`, `EMAIL_PASS` | In production | SMTP server and login. With `NODE_ENV=production` the server refuses to start without them. |
+   | `EMAIL_PORT` | No | Defaults to `587`. |
+   | `EMAIL_SECURE` | No | Set to `true` for port 465. Defaults to `false`. |
+   | `EMAIL_FROM` | No | Sender shown on emails. Defaults to `NoteSphere <no-reply@localhost>`, so set it when sending real email. |
+   | `APP_NAME` | No | Name used in emails. Defaults to `NoteSphere`. |
+   | `CLIENT_URL` | In production | Frontend address, used for CORS and for links in emails. Defaults to `http://localhost:3000`. |
+   | `PORT` | No | Defaults to `5000`. |
+
+   Generate a `JWT_SECRET` with:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
    ```
+
+   Without the email settings, development uses a throwaway [Ethereal](https://ethereal.email)
+   inbox: nothing is delivered, and the backend logs a preview link for each email.
 
 3. Set up and start the frontend (in a second terminal):
    ```bash
    cd notesphere
    npm install
-   cp .env   # optional; defaults to http://localhost:5000
+   cp .env.sample .env   # optional (see below)
    npm start             # starts on http://localhost:3000
    ```
-   Frontend environment variables (`notesphere/.env`):
-   ```env
-   REACT_APP_API_URL=http://localhost:5000
-   ```
+   The only frontend variable is `REACT_APP_API_URL`, the backend's address. When it is empty,
+   the app calls port 5000 on whatever host it was opened from, so local development needs no
+   `.env`. Set it before `npm run build` when the backend is hosted elsewhere.
 
 4. Open in Browser:
    Navigate to `http://localhost:3000` to access the application.
+
+## Create the Notes Index
+Listing notes relies on an index that the app does **not** create for you: automatic index
+creation is turned off in `notesphere-backend/models/Notes.js` so that a deploy never starts an
+index build on a live database. The app works without it, but listing slows down as notes
+accumulate. Create it once per database, using the same connection string as `MONGODB_URL`:
+
+```bash
+mongosh "your_mongodb_connection_string" --eval 'db.notes.createIndex({ user: 1, _id: -1 })'
+```
+
+On Atlas you can instead add an index on the `notes` collection with the fields
+`{ "user": 1, "_id": -1 }`.
+
+## Running the Tests
+```bash
+cd notesphere-backend
+npm test
+```
+The tests start the real backend against a temporary in-memory MongoDB, so they need no `.env`
+and never touch your data. The MongoDB binary they use is downloaded by `npm install`.
 
 ## Contributing
 Contributions are welcome! Here’s how you can get involved:
