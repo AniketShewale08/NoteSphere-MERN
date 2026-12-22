@@ -23,7 +23,7 @@ NoteSphere leverages dynamic storage mechanisms powered by MongoDB. No static da
 ## Requirements
 Below are the prerequisites for running NoteSphere:
 - **General Requirements**:
-  - Node.js (v12+)
+  - Node.js (v20.19+)
   - npm or yarn
   - MongoDB (local or cloud-based instance)
 - **Key Libraries**:

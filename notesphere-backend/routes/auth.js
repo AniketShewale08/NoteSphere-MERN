@@ -457,7 +457,7 @@ router.put('/updateprofile', apiLimiter, fetchuser, [
         const user = await User.findByIdAndUpdate(
             req.user.id,
             { $set: { name: req.body.name } },
-            { new: true }
+            { returnDocument: "after" }
         ).select("-password -resetPasswordToken -resetPasswordExpires -tokenVersion");
 
         if (!user) {
