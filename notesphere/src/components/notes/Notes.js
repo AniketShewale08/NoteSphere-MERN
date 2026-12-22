@@ -13,13 +13,19 @@ import "./Notes.css";
 // doesn't need on a wide, multi-column grid.
 const BACK_TO_TOP_MIN_NOTES = 20;
 
+// How long typing has to pause before the search is sent to the server.
+const SEARCH_DEBOUNCE_MS = 300;
+
 const Notes = () => {
   const context = useContext(noteContext);
-  const { notes, getNotes, getNotesPage, hasMore, isLoadingMore } = context;
+  const { notes, getNotes, getNotesPage, hasMore, isLoadingMore, isLoadingNotes } =
+    context;
   const navigate = useNavigate();
 
   const [search, setSearch] = useState("");
-  const [filteredNotes, setFilteredNotes] = useState([]);
+  // The search last sent to the server; follows `search` once typing pauses.
+  const [submittedSearch, setSubmittedSearch] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   // Tracks the initial fetch only, so the empty-state message doesn't flash
   // before getNotes() has a chance to resolve.
   const [isInitialLoading, setIsInitialLoading] = useState(true);
@@ -28,26 +34,37 @@ const Notes = () => {
     setSearch(e.target.value);
   }
 
-  useEffect(()=>{
-    if (!search){
-      setFilteredNotes(notes);
-      return;
-    }
-    const searchNotes = notes.filter((note) =>{
-      const titleMatch = note.title.toLowerCase().includes(search.toString().toLowerCase());
-      const tagMatch = note.tag.toLowerCase().includes(search.toString().toLowerCase());
+  const searchTerm = search.trim();
+  const isSearching = searchTerm !== submittedSearch || isLoadingNotes;
 
-      return titleMatch || tagMatch;
-    })  
-    setFilteredNotes(searchNotes);
-  }, [notes, search])
+  // The server does the real search across every note. Filtering what is already loaded
+  // gives instant feedback while typing, and hides a note added or edited during a search
+  // when it doesn't match.
+  const filteredNotes = notes.filter((note) => {
+    const term = searchTerm.toLowerCase();
+    return (
+      note.title.toLowerCase().includes(term) ||
+      note.tag.toLowerCase().includes(term)
+    );
+  });
+
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setSubmittedSearch(searchTerm),
+      SEARCH_DEBOUNCE_MS
+    );
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
 
   useEffect(() => {
     if (!localStorage.getItem("token")) {
       navigate("/login");
       return;
     }
-    getNotes()
+    // Set once a newer search replaces this one, so its failure isn't reported.
+    let superseded = false;
+    setLoadFailed(false);
+    getNotes(submittedSearch)
       .catch((err) => {
         // Only bounce to login when the token is actually invalid/expired,
         // not on a transient network error.
@@ -55,12 +72,18 @@ const Notes = () => {
           navigate("/login");
         } else {
           console.error("Error fetching notes:", err.message);
+          if (!superseded) {
+            setLoadFailed(true);
+          }
         }
       })
       .finally(() => {
         setIsInitialLoading(false);
       });
-  }, [getNotes, navigate]);
+    return () => {
+      superseded = true;
+    };
+  }, [getNotes, navigate, submittedSearch]);
 
   return (
     <div className="container">
@@ -87,9 +110,17 @@ const Notes = () => {
                 name="search"
                 placeholder="Type a note title or tag to search..."
                 onChange={handleSearch}
+                maxLength={200}
               />
             </div>
           </div>
+          {loadFailed && (
+            <p className="text-center" role="alert">
+              {submittedSearch
+                ? "Search couldn't check all your notes. Please try again in a moment."
+                : "Your notes couldn't be loaded. Please try again in a moment."}
+            </p>
+          )}
           <div
             className={`note-grid ${filteredNotes && filteredNotes.length === 0 ? 'no-notes' : ''}`}
           >
@@ -101,14 +132,13 @@ const Notes = () => {
                   <Notesitems note={note} />
                 </div>
               ))
-            ) : search ? (
+            ) : isSearching ? (
+              <div className="empty-notes-message">Searching your notes...</div>
+            ) : loadFailed ? null : searchTerm ? (
               // A zero-match search reads very differently from a genuinely empty
-              // account — say so, and flag when matches might still exist on a page
-              // that hasn't loaded yet (search only runs against notes already fetched).
+              // account — say so.
               <div className="empty-notes-message">
-                {hasMore
-                  ? `No matches for "${search}" in the notes loaded so far. Load more notes to keep searching.`
-                  : `No notes match "${search}".`}
+                {`No notes match "${searchTerm}".`}
               </div>
             ) : (
               <div className="empty-notes-message">
@@ -122,7 +152,7 @@ const Notes = () => {
                 type="button"
                 className="btn btn-primary"
                 onClick={() => getNotesPage()}
-                disabled={isLoadingMore}
+                disabled={isLoadingMore || isSearching}
               >
                 {isLoadingMore ? "Loading..." : "Load More"}
               </button>

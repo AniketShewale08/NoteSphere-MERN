@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import NoteContext from "./noteContext";
 import API_URL from "../../config";
 
@@ -10,6 +10,13 @@ const NoteState = (props) => {
   const [nextCursor, setNextCursor] = useState(null);
   const [hasMore, setHasMore] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  // True while page 1 of a list or search is in flight.
+  const [isLoadingNotes, setIsLoadingNotes] = useState(false);
+  // The search that `notes` and `nextCursor` belong to, so Load More continues the same one.
+  const [activeSearch, setActiveSearch] = useState("");
+  // Bumped by every page-1 request. A response from an older list or search is dropped, so
+  // slow replies can't overwrite newer results.
+  const latestListId = useRef(0);
 
   // Drop everything held for the current user. This state outlives a logout (NoteState
   // wraps the whole app), so it must be cleared before someone else uses the same tab.
@@ -22,13 +29,18 @@ const NoteState = (props) => {
 
   // Fetch one page of notes. Without a cursor this is "page 1" — it replaces
   // the notes array and resets pagination state. With a cursor it appends.
+  // `search` limits the page to notes whose title or tag contains it.
   // Memoized (deps: [host] only) so getNotes/getNotesPage below can safely depend on it
   // without picking up a new function identity on every render.
   const fetchNotesPage = useCallback(
-    async (cursor) => {
+    async (cursor, search) => {
+      const listId = cursor ? latestListId.current : ++latestListId.current;
       const url = new URL(`${host}/api/notes/fetchallnotes`);
       if (cursor) {
         url.searchParams.set("cursor", cursor);
+      }
+      if (search) {
+        url.searchParams.set("search", search);
       }
 
       const token = localStorage.getItem("token");
@@ -52,42 +64,60 @@ const NoteState = (props) => {
         throw new Error("Failed to fetch notes");
       }
       const json = await response.json();
+      if (listId !== latestListId.current) {
+        return;
+      }
 
       setNotes((prevNotes) =>
         cursor ? [...prevNotes, ...json.notes] : json.notes
       );
       setNextCursor(json.pagination.nextCursor);
       setHasMore(json.pagination.hasMore);
+      setActiveSearch(search);
     },
     [host]
   );
 
-  // get all notes (page 1) — resets the notes array and pagination state.
+  // get all notes, or those matching `search` (page 1) — resets the notes array and pagination state.
   // Memoized so its identity is stable — otherwise a consumer's useEffect that depends on
   // getNotes would re-run on every render (setNotes -> re-render -> new getNotes -> ...),
   // causing an infinite re-fetch loop.
-  const getNotes = useCallback(async () => {
-    await fetchNotesPage();
-  }, [fetchNotesPage]);
+  const getNotes = useCallback(
+    async (search = "") => {
+      setIsLoadingNotes(true);
+      const request = fetchNotesPage(undefined, search);
+      const listId = latestListId.current;
+      try {
+        await request;
+      } finally {
+        // A newer page-1 request is still loading if this one was superseded.
+        if (listId === latestListId.current) {
+          setIsLoadingNotes(false);
+        }
+      }
+    },
+    [fetchNotesPage]
+  );
 
   // Fetch one page of notes starting after `cursor` and append it to the existing list.
-  // Guarded against duplicate concurrent calls and calls made once there's no more data.
+  // Guarded against duplicate concurrent calls, calls made once there's no more data, and
+  // calls made while page 1 is being replaced (the cursor would belong to the old list).
   const getNotesPage = useCallback(
     async (cursor = nextCursor) => {
-      if (isLoadingMore || !hasMore || !cursor) {
+      if (isLoadingNotes || isLoadingMore || !hasMore || !cursor) {
         return;
       }
 
       setIsLoadingMore(true);
       try {
-        await fetchNotesPage(cursor);
+        await fetchNotesPage(cursor, activeSearch);
       } catch (error) {
         console.error("Error fetching more notes:", error.message);
       } finally {
         setIsLoadingMore(false);
       }
     },
-    [fetchNotesPage, isLoadingMore, hasMore, nextCursor]
+    [fetchNotesPage, isLoadingNotes, isLoadingMore, hasMore, nextCursor, activeSearch]
   );
 
   // Shared by every note-mutating call below: on a 401 the token is dead, so clear it and
@@ -248,6 +278,7 @@ const NoteState = (props) => {
         getNotesPage,
         hasMore,
         isLoadingMore,
+        isLoadingNotes,
         getOneNote,
         setOneNote,
         clearNotes,
