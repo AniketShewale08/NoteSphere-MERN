@@ -10,7 +10,12 @@ router.use(apiLimiter);
 
 const DEFAULT_NOTES_LIMIT = 20;
 
-// GET /api/notes/fetchallnotes : get a cursor-paginated page of notes for the logged-in user
+// Makes user input match literally inside a RegExp, so "c++" or ".*" is searched for as typed
+// and nobody can send an expensive pattern of their own.
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// GET /api/notes/fetchallnotes : get a cursor-paginated page of notes for the logged-in user,
+// optionally narrowed to those whose title or tag contains ?search= (case-insensitive)
 router.get(
   "/fetchallnotes",
   fetchuser,
@@ -23,6 +28,16 @@ router.get(
       .optional()
       .isInt({ min: 1, max: 100 })
       .withMessage("Limit must be an integer between 1 and 100."),
+    // isString() rejects ?search[$ne]=x and repeated params, which Express parses into
+    // objects/arrays. MongoDB can't run a regex containing a null byte, so reject that too.
+    query("search", "Search must be text of at most 200 characters.")
+      .optional()
+      .isString()
+      .bail()
+      .trim()
+      .isLength({ max: 200 })
+      .not()
+      .contains("\0"),
   ],
   async (req, res) => {
     const errors = validationResult(req);
@@ -39,6 +54,10 @@ router.get(
       if (req.query.cursor) {
         // Newest-first by _id, so the next page is everything older than the cursor.
         filter._id = { $lt: req.query.cursor };
+      }
+      if (req.query.search) {
+        const pattern = new RegExp(escapeRegex(req.query.search), "i");
+        filter.$or = [{ title: pattern }, { tag: pattern }];
       }
 
       // Fetch one extra document so we know whether there's a next page
