@@ -155,7 +155,7 @@ router.put(
       const note = await Notes.findOneAndUpdate(
         { _id: req.params.id, user: req.user.id },
         { $set: newNote },
-        { new: true }
+        { returnDocument: "after" }
       );
       if (!note) {
         return res.status(404).json({ success: false, error: "Note not found." });
