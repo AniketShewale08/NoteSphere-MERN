@@ -11,6 +11,15 @@ const NoteState = (props) => {
   const [hasMore, setHasMore] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
+  // Drop everything held for the current user. This state outlives a logout (NoteState
+  // wraps the whole app), so it must be cleared before someone else uses the same tab.
+  const clearNotes = () => {
+    setNotes([]);
+    setOneNote(null);
+    setNextCursor(null);
+    setHasMore(false);
+  };
+
   // Fetch one page of notes. Without a cursor this is "page 1" — it replaces
   // the notes array and resets pagination state. With a cursor it appends.
   // Memoized (deps: [host] only) so getNotes/getNotesPage below can safely depend on it
@@ -22,13 +31,18 @@ const NoteState = (props) => {
         url.searchParams.set("cursor", cursor);
       }
 
+      const token = localStorage.getItem("token");
       const response = await fetch(url, {
         method: "GET",
         headers: {
           "Content-Type": "application/json",
-          "auth-token": localStorage.getItem("token"),
+          "auth-token": token,
         },
       });
+      // The user logged out (or switched accounts) while this was in flight.
+      if (localStorage.getItem("token") !== token) {
+        return;
+      }
       // An invalid/expired token must bubble up so the caller can redirect to login.
       if (response.status === 401) {
         localStorage.removeItem("token");
@@ -160,7 +174,8 @@ const NoteState = (props) => {
     }
   };
 
-  // Edit a note — only updates local state after the server confirms; returns true on success.
+  // Edit a note — only updates local state after the server confirms; returns the saved note
+  // on success (the server may normalize fields, e.g. a blank tag), false on failure.
   const editNote = async (id, title, description, tag) => {
     try {
       const response = await fetch(`${host}/api/notes/updatenote/${id}`, {
@@ -175,13 +190,12 @@ const NoteState = (props) => {
       if (!response.ok) {
         throw new Error("Failed to update the note");
       }
+      const json = await response.json();
 
       setNotes((prevNotes) =>
-        prevNotes.map((note) =>
-          note._id === id ? { ...note, title, description, tag } : note
-        )
+        prevNotes.map((note) => (note._id === id ? json.note : note))
       );
-      return true;
+      return json.note;
     } catch (error) {
       if (error.message === "Unauthorized") {
         throw error;
@@ -194,14 +208,19 @@ const NoteState = (props) => {
   // get a specific note
   const getOneNote = async (id) => {
     try {
+      const token = localStorage.getItem("token");
       const response = await fetch(`${host}/api/notes/getNote/${id}`, {
         method: "GET",
         headers: {
           "Content-Type": "application/json",
-          "auth-token": localStorage.getItem("token"),
+          "auth-token": token,
         },
       });
 
+      // The user logged out (or switched accounts) while this was in flight.
+      if (localStorage.getItem("token") !== token) {
+        return;
+      }
       throwIfUnauthorized(response);
       if (!response.ok) {
         throw new Error("Failed to get a note");
@@ -231,6 +250,7 @@ const NoteState = (props) => {
         isLoadingMore,
         getOneNote,
         setOneNote,
+        clearNotes,
       }}
     >
       {props.children}
