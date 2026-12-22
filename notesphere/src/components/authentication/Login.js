@@ -2,6 +2,7 @@ import React, { useContext, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { FaEye, FaEyeSlash } from "react-icons/fa";
 import alertContext from "../../context/alert/alertContext";
+import noteContext from "../../context/notes/noteContext";
 import API_URL from "../../config";
 import "./Login.css";
 
@@ -13,6 +14,7 @@ const Login = () => {
   const navigate = useNavigate();
   const context = useContext(alertContext);
   const { showAlert } = context;
+  const { clearNotes } = useContext(noteContext);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -35,6 +37,9 @@ const Login = () => {
       setLoading(false); // Stop loading
 
       if (json.success) {
+        // Logout already clears these, but a session can also end by expiring or by
+        // deleting the account — never carry a previous user's notes into this one.
+        clearNotes();
         localStorage.setItem("token", json.authenticate);
         // Cached for the navbar avatar (initials + deterministic color) so it
         // doesn't need its own API call on every page load. Kept in sync by

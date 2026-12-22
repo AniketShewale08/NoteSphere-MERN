@@ -102,19 +102,14 @@ function NoteView() {
   const handleClick = async () => {
     // Only reflect the edit in the UI after the server confirms it.
     try {
-      const success = await editNote(
+      const savedNote = await editNote(
         note.id,
         note.etitle,
         note.edescription,
         note.etag
       );
-      if (success) {
-        setOneNote({
-          ...oneNote,
-          title: note.etitle,
-          description: note.edescription,
-          tag: note.etag,
-        });
+      if (savedNote) {
+        setOneNote(savedNote);
         showAlert("Note Updated Successfully", "success");
         refClose.current.click();
       } else {

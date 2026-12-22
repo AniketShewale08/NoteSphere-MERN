@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { FaMoon, FaSun } from "react-icons/fa";
 import { getAvatarGradient, getInitials } from "../../utils/avatar";
+import noteContext from "../../context/notes/noteContext";
 import API_URL from "../../config";
 import "./Navbar.css";
 
 const Navbar = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { clearNotes } = useContext(noteContext);
 
   const [theme, setTheme] = useState(
     () => document.documentElement.getAttribute("data-theme") || "light"
@@ -68,6 +70,7 @@ const Navbar = () => {
     localStorage.removeItem("userName");
     localStorage.removeItem("userEmail");
     localStorage.removeItem("isVerified");
+    clearNotes();
     navigate("/");
   };
 

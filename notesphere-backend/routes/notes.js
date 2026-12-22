@@ -1,5 +1,5 @@
 import express from "express";
-import Notes from "../models/Notes.js";
+import Notes, { DEFAULT_TAG } from "../models/Notes.js";
 import { body, param, query, validationResult } from "express-validator";
 import fetchuser from "../middleware/fetchuser.js";
 import { apiLimiter } from "../middleware/rateLimiter.js";
@@ -136,10 +136,13 @@ router.put(
       // fields the client omitted entirely stay untouched for this partial update.
       if (title !== undefined) newNote.title = title;
       if (description !== undefined) newNote.description = description;
-      // Kept as truthiness (not !== undefined) to match addnotes' behavior: a blank tag is
-      // treated as "no change" rather than clearing it, since the edit UI wasn't built with
-      // deliberate tag-clearing in mind.
-      if (tag) newNote.tag = tag;
+      // Clearing the tag resets it to the default, matching what addnotes does for a blank
+      // tag. An omitted tag stays untouched.
+      if (typeof tag === "string" && !tag.trim()) {
+        newNote.tag = DEFAULT_TAG;
+      } else if (tag) {
+        newNote.tag = tag;
+      }
 
       if (Object.keys(newNote).length === 0) {
         return res

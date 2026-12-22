@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 const {Schema} = mongoose;
 
+export const DEFAULT_TAG = "general";
+
 const NotesSchema = new Schema({
     user :{
         type : mongoose.Schema.Types.ObjectId,
@@ -21,7 +23,7 @@ const NotesSchema = new Schema({
     },
     tag:{
         type:String,
-        default:"general"
+        default:DEFAULT_TAG
     },
     date:{
         type:Date,
