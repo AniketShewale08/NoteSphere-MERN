@@ -15,6 +15,15 @@ const isSmtpConfigured = () =>
     process.env.EMAIL_HOST && process.env.EMAIL_USER && process.env.EMAIL_PASS
   );
 
+// Nodemailer waits up to 2 minutes for a connection by default. Password reset waits for the
+// send to finish, so an unreachable mail server (e.g. a host that blocks SMTP ports) would
+// leave the page stuck on "Sending...". Give up much sooner and log the failure instead.
+const SMTP_TIMEOUTS = {
+  connectionTimeout: 10_000,
+  greetingTimeout: 10_000,
+  socketTimeout: 20_000,
+};
+
 // Real SMTP transport (production or any provider set via env).
 const createSmtpTransporter = () =>
   nodemailer.createTransport({
@@ -25,6 +34,7 @@ const createSmtpTransporter = () =>
       user: process.env.EMAIL_USER,
       pass: process.env.EMAIL_PASS,
     },
+    ...SMTP_TIMEOUTS,
   });
 
 // Development fallback: a throwaway Ethereal test account.
